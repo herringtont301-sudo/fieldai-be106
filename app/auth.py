@@ -60,3 +60,50 @@ def register():
         raise
 
     return {"id": user.id, "username": user.username}, 201
+
+@auth_bp.post("/login")
+def login():
+    from datetime import datetime, timedelta, timezone
+
+    import jwt
+    from flask import current_app
+    from werkzeug.security import check_password_hash
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return {
+            "code": "VALIDATION_ERROR",
+            "message": "Request body must be a JSON object",
+        }, 400
+
+    username = data.get("username")
+    password = data.get("password")
+    if not isinstance(username, str) or not isinstance(password, str):
+        return {
+            "code": "VALIDATION_ERROR",
+            "message": "Username and password are required and must be strings",
+        }, 400
+
+    username = username.strip()
+    if not username or not password:
+        return {
+            "code": "VALIDATION_ERROR",
+            "message": "Username and password are required",
+        }, 400
+
+    user = db.session.scalar(db.select(User).where(User.username == username))
+    if user is None or not check_password_hash(user.password_hash, password):
+        return {
+            "code": "INVALID_CREDENTIALS",
+            "message": "invalid username or password",
+        }, 401
+
+    claims = {
+        "sub": str(user.id),
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=30),
+    }
+    signer = jwt.PyJWT(options={"enforce_minimum_key_length": True})
+    access_token = signer.encode(
+        claims, current_app.config["JWT_SECRET"], algorithm="HS256"
+    )
+    return {"access_token": access_token}, 200
