@@ -27,6 +27,8 @@ def create_app(config_name):
     migrate.init_app(app, db)
 
     from .main import main_bp
+    from .auth import auth_bp
 
     app.register_blueprint(main_bp)
-    return app
+    app.register_blueprint(auth_bp)
+    return app  
