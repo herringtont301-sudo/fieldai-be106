@@ -23,6 +23,7 @@ def create_app(config_name):
         raise RuntimeError("DATABASE_URL is required for this configuration.")
 
     db.init_app(app)
+    from . import models
     migrate.init_app(app, db)
 
     from .main import main_bp
