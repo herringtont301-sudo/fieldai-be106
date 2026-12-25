@@ -4,6 +4,7 @@ import os
 class BaseConfig:
     SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL")
     JWT_SECRET = os.getenv("JWT_SECRET")
+    JWT_ACCESS_TOKEN_MINUTES = 30
 
 
 class DevelopmentConfig(BaseConfig):
