@@ -9,7 +9,12 @@ class User(db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     created_at = db.Column(db.DateTime, server_default=db.func.now(), nullable=False)
     role = db.Column(db.String(20), nullable=False, server_default="inspector")
-    
+
+    inspections = db.relationship(
+        "Inspection",
+        back_populates="user"
+    )
+
 
 class Inspection(db.Model):
     __tablename__ = "inspections"
@@ -41,3 +46,8 @@ class Inspection(db.Model):
     recommended_repairs = db.Column(db.JSON, nullable=True)
     completed_at = db.Column(db.DateTime, nullable=True)
     updated_at = db.Column(db.DateTime, nullable=True)
+
+    user = db.relationship(
+        "User",
+        back_populates="inspections"
+    )
