@@ -4,6 +4,7 @@ from flask import Blueprint, g, request
 from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import jwt_required
+from .errors import error_response
 from .extensions import db
 from .models import Inspection, User
 
@@ -21,22 +22,21 @@ def create_inspection():
     user = db.session.get(User, g.user_id)
 
     if user is None:
-        return (
-            {
-                "code": "UNAUTHORIZED",
-                "message": "user account is unavailable"
-            },
-            401,
-            {"WWW-Authenticate": "Bearer"}
+        response, status_code = error_response(
+            "UNAUTHORIZED",
+            "user account is unavailable",
+            401
         )
+        return response, status_code, {"WWW-Authenticate": "Bearer"}
 
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict):
-        return {
-            "code": "VALIDATION_ERROR",
-            "message": "Request body must be a JSON object"
-        }, 400
+        return error_response(
+            "VALIDATION_ERROR",
+            "Request body must be a JSON object",
+            400
+        )
 
     allowed_fields = {
         "claim_number",
@@ -44,39 +44,44 @@ def create_inspection():
         "inspection_date"
     }
 
-    if set(data) - allowed_fields:
-        return {
-            "code": "VALIDATION_ERROR",
-            "message": "Request contains unsupported fields"
-        }, 400
+    details = {}
+
+    for field in sorted(set(data) - allowed_fields):
+        details[field] = "Field is not supported"
 
     claim_number = data.get("claim_number")
     property_address = data.get("property_address")
     inspection_date = data.get("inspection_date")
 
-    if not isinstance(claim_number, str) or not 1 <= len(claim_number.strip()) <= 100:
-        return {
-            "code": "VALIDATION_ERROR",
-            "message": "Invalid claim number"
-        }, 400
+    if "claim_number" not in data:
+        details["claim_number"] = "Claim number is required"
+    elif not isinstance(claim_number, str) or not 1 <= len(claim_number.strip()) <= 100:
+        details["claim_number"] = "Must be a string between 1 and 100 characters"
 
-    if not isinstance(property_address, str) or not 1 <= len(property_address.strip()) <= 255:
-        return {
-            "code": "VALIDATION_ERROR",
-            "message": "Invalid property address"
-        }, 400
+    if "property_address" not in data:
+        details["property_address"] = "Property address is required"
+    elif not isinstance(property_address, str) or not 1 <= len(property_address.strip()) <= 255:
+        details["property_address"] = "Must be a string between 1 and 255 characters"
 
-    try:
-        parsed_date = date.fromisoformat(inspection_date)
+    if "inspection_date" not in data:
+        details["inspection_date"] = "Inspection date is required"
+    else:
+        try:
+            parsed_date = date.fromisoformat(inspection_date)
 
-        if parsed_date.isoformat() != inspection_date:
-            raise ValueError
+            if parsed_date.isoformat() != inspection_date:
+                raise ValueError
 
-    except (ValueError, TypeError):
-        return {
-            "code": "VALIDATION_ERROR",
-            "message": "Inspection date must use YYYY-MM-DD format"
-        }, 400
+        except (ValueError, TypeError):
+            details["inspection_date"] = "Must use YYYY-MM-DD format"
+
+    if details:
+        return error_response(
+            "VALIDATION_ERROR",
+            "Request validation failed",
+            400,
+            details=details
+        )
 
     inspection = Inspection(
         claim_number=claim_number.strip(),
@@ -104,20 +109,19 @@ def create_inspection():
         "created_at": inspection.created_at.isoformat()
     }, 201
 
+
 @inspections_bp.get("")
 @jwt_required
 def list_inspections():
     user = db.session.get(User, g.user_id)
 
     if user is None:
-        return (
-            {
-                "code": "UNAUTHORIZED",
-                "message": "user account is unavailable"
-            },
-            401,
-            {"WWW-Authenticate": "Bearer"}
+        response, status_code = error_response(
+            "UNAUTHORIZED",
+            "user account is unavailable",
+            401
         )
+        return response, status_code, {"WWW-Authenticate": "Bearer"}
 
     inspections = db.session.scalars(
         db.select(Inspection)
@@ -145,29 +149,29 @@ def get_inspection(inspection_id):
     user = db.session.get(User, g.user_id)
 
     if user is None:
-        return (
-            {
-                "code": "UNAUTHORIZED",
-                "message": "user account is unavailable"
-            },
-            401,
-            {"WWW-Authenticate": "Bearer"}
+        response, status_code = error_response(
+            "UNAUTHORIZED",
+            "user account is unavailable",
+            401
         )
+        return response, status_code, {"WWW-Authenticate": "Bearer"}
 
 
     inspection = db.session.get(Inspection, inspection_id)
 
     if inspection is None:
-        return {
-            "code": "NOT_FOUND",
-            "message": "Inspection not found"
-        }, 404
+        return error_response(
+            "NOT_FOUND",
+            "Inspection not found",
+            404
+        )
 
     if inspection.user_id != g.user_id:
-        return {
-            "code": "FORBIDDEN",
-            "message": "Access denied"
-        }, 403
+        return error_response(
+            "FORBIDDEN",
+            "Access denied",
+            403
+        )
     return {
         "id": inspection.id,
         "user_id": inspection.user_id,
@@ -184,60 +188,56 @@ def update_inspection(inspection_id):
     user = db.session.get(User, g.user_id)
 
     if user is None:
-        return (
-            {
-                "code": "UNAUTHORIZED",
-                "message": "user account is unavailable"
-            },
-            401,
-            {"WWW-Authenticate": "Bearer"}
+        response, status_code = error_response(
+            "UNAUTHORIZED",
+            "user account is unavailable",
+            401
         )
+        return response, status_code, {"WWW-Authenticate": "Bearer"}
 
     inspection = db.session.get(Inspection, inspection_id)
 
     if inspection is None:
-        return {
-            "code": "NOT_FOUND",
-            "message": "Inspection not found"
-        }, 404
+        return error_response(
+            "NOT_FOUND",
+            "Inspection not found",
+            404
+        )
 
     if inspection.user_id != g.user_id:
-        return {
-            "code": "FORBIDDEN",
-            "message": "Access denied"
-        }, 403
+        return error_response(
+            "FORBIDDEN",
+            "Access denied",
+            403
+        )
 
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict) or not data:
-        return {
-            "code": "VALIDATION_ERROR",
-            "message": "Request body must be a non-empty JSON object"
-        }, 400
+        return error_response(
+            "VALIDATION_ERROR",
+            "Request body must be a non-empty JSON object",
+            400
+        )
 
     allowed_fields = {
         "property_address",
         "inspection_date"
     }
 
-    if set(data) - allowed_fields:
-        return {
-            "code": "VALIDATION_ERROR",
-            "message": "Request contains unsupported fields"
-        }, 400
-
+    details = {}
     updates = {}
+
+    for field in sorted(set(data) - allowed_fields):
+        details[field] = "Field is not supported"
 
     if "property_address" in data:
         address = data["property_address"]
 
         if not isinstance(address, str) or not 1 <= len(address.strip()) <= 255:
-            return {
-                "code": "VALIDATION_ERROR",
-                "message": "Invalid property address"
-            }, 400
-
-        updates["property_address"] = address.strip()
+            details["property_address"] = "Must be a string between 1 and 255 characters"
+        else:
+            updates["property_address"] = address.strip()
 
     if "inspection_date" in data:
         try:
@@ -246,13 +246,18 @@ def update_inspection(inspection_id):
             if parsed_date.isoformat() != data["inspection_date"]:
                 raise ValueError
 
-        except (ValueError, TypeError):
-            return {
-                "code": "VALIDATION_ERROR",
-                "message": "Inspection date must use YYYY-MM-DD format"
-            }, 400
+            updates["inspection_date"] = parsed_date
 
-        updates["inspection_date"] = parsed_date
+        except (ValueError, TypeError):
+            details["inspection_date"] = "Must use YYYY-MM-DD format"
+
+    if details:
+        return error_response(
+            "VALIDATION_ERROR",
+            "Request validation failed",
+            400,
+            details=details
+        )
 
     for field, value in updates.items():
         setattr(inspection, field, value)
@@ -275,34 +280,35 @@ def update_inspection(inspection_id):
         "created_at": inspection.created_at.isoformat()
     }, 200
 
+
 @inspections_bp.delete("/<int:inspection_id>")
 @jwt_required
 def delete_inspection(inspection_id):
     user = db.session.get(User, g.user_id)
 
     if user is None:
-        return (
-            {
-                "code": "UNAUTHORIZED",
-                "message": "user account is unavailable"
-            },
-            401,
-            {"WWW-Authenticate": "Bearer"}
+        response, status_code = error_response(
+            "UNAUTHORIZED",
+            "user account is unavailable",
+            401
         )
+        return response, status_code, {"WWW-Authenticate": "Bearer"}
 
     inspection = db.session.get(Inspection, inspection_id)
 
     if inspection is None:
-        return {
-            "code": "NOT_FOUND",
-            "message": "Inspection not found"
-        }, 404
+        return error_response(
+            "NOT_FOUND",
+            "Inspection not found",
+            404
+        )
 
     if inspection.user_id != g.user_id:
-        return {
-            "code": "FORBIDDEN",
-            "message": "Access denied"
-        }, 403
+        return error_response(
+            "FORBIDDEN",
+            "Access denied",
+            403
+        )
 
     try:
         db.session.delete(inspection)
