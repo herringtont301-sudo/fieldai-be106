@@ -170,3 +170,126 @@ def get_inspection(inspection_id):
         "status": inspection.status,
         "created_at": inspection.created_at.isoformat()
     }, 200
+
+@inspections_bp.patch("/<int:inspection_id>")
+@jwt_required
+def update_inspection(inspection_id):
+    user = db.session.get(User, g.user_id)
+
+    if user is None:
+        return (
+            {
+                "code": "UNAUTHORIZED",
+                "message": "user account is unavailable"
+            },
+            401,
+            {"WWW-Authenticate": "Bearer"}
+        )
+
+    inspection = db.session.get(Inspection, inspection_id)
+
+    if inspection is None:
+        return {
+            "code": "NOT_FOUND",
+            "message": "Inspection not found"
+        }, 404
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict) or not data:
+        return {
+            "code": "VALIDATION_ERROR",
+            "message": "Request body must be a non-empty JSON object"
+        }, 400
+
+    allowed_fields = {
+        "property_address",
+        "inspection_date"
+    }
+
+    if set(data) - allowed_fields:
+        return {
+            "code": "VALIDATION_ERROR",
+            "message": "Request contains unsupported fields"
+        }, 400
+
+    updates = {}
+
+    if "property_address" in data:
+        address = data["property_address"]
+
+        if not isinstance(address, str) or not 1 <= len(address.strip()) <= 255:
+            return {
+                "code": "VALIDATION_ERROR",
+                "message": "Invalid property address"
+            }, 400
+
+        updates["property_address"] = address.strip()
+
+    if "inspection_date" in data:
+        try:
+            parsed_date = date.fromisoformat(data["inspection_date"])
+
+            if parsed_date.isoformat() != data["inspection_date"]:
+                raise ValueError
+
+        except (ValueError, TypeError):
+            return {
+                "code": "VALIDATION_ERROR",
+                "message": "Inspection date must use YYYY-MM-DD format"
+            }, 400
+
+        updates["inspection_date"] = parsed_date
+
+    for field, value in updates.items():
+        setattr(inspection, field, value)
+
+    inspection.updated_at = db.func.now()
+
+    try:
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        raise
+
+    return {
+        "id": inspection.id,
+        "user_id": inspection.user_id,
+        "claim_number": inspection.claim_number,
+        "property_address": inspection.property_address,
+        "inspection_date": inspection.inspection_date.isoformat(),
+        "status": inspection.status,
+        "created_at": inspection.created_at.isoformat()
+    }, 200
+
+@inspections_bp.delete("/<int:inspection_id>")
+@jwt_required
+def delete_inspection(inspection_id):
+    user = db.session.get(User, g.user_id)
+
+    if user is None:
+        return (
+            {
+                "code": "UNAUTHORIZED",
+                "message": "user account is unavailable"
+            },
+            401,
+            {"WWW-Authenticate": "Bearer"}
+        )
+
+    inspection = db.session.get(Inspection, inspection_id)
+
+    if inspection is None:
+        return {
+            "code": "NOT_FOUND",
+            "message": "Inspection not found"
+        }, 404
+
+    try:
+        db.session.delete(inspection)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        raise
+
+    return "", 204
