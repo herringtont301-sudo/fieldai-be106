@@ -123,13 +123,61 @@ def list_inspections():
         )
         return response, status_code, {"WWW-Authenticate": "Bearer"}
 
+    details = {}
+
+    try:
+        page = int(request.args.get("page", "1"))
+
+        if page <= 0:
+            raise ValueError
+
+    except (ValueError, TypeError):
+        details["page"] = "Must be a positive integer"
+
+    try:
+        per_page = int(request.args.get("per_page", "20"))
+
+        if not 1 <= per_page <= 50:
+            raise ValueError
+
+    except (ValueError, TypeError):
+        details["per_page"] = "Must be an integer between 1 and 50"
+
+    if details:
+        return error_response(
+            "VALIDATION_ERROR",
+            "Request validation failed",
+            400,
+            details=details
+        )
+
+    offset = (page - 1) * per_page
+
+    if offset > 2**63 - 1:
+        return error_response(
+            "VALIDATION_ERROR",
+            "Request validation failed",
+            400,
+            details={"page": "Requested page is too large"}
+        )
+
+    total = db.session.scalar(
+        db.select(db.func.count(Inspection.id))
+        .where(Inspection.user_id == g.user_id)
+    )
+
+    pages = (total + per_page - 1) // per_page
+
+
     inspections = db.session.scalars(
         db.select(Inspection)
         .where(Inspection.user_id == g.user_id)
         .order_by(Inspection.id)
+        .limit(per_page)
+        .offset(offset)
     ).all()
 
-    return [
+    items = [
         {
             "id": inspection.id,
             "user_id": inspection.user_id,
@@ -140,7 +188,15 @@ def list_inspections():
             "created_at": inspection.created_at.isoformat()
         }
         for inspection in inspections
-    ], 200
+    ]
+
+    return {
+        "items": items,
+        "page": page,
+        "per_page": per_page,
+        "total": total,
+        "pages": pages
+    }, 200
 
 
 @inspections_bp.get("/<int:inspection_id>")
