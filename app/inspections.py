@@ -138,6 +138,7 @@ def list_inspections():
         for inspection in inspections
     ], 200
 
+
 @inspections_bp.get("/<int:inspection_id>")
 @jwt_required
 def get_inspection(inspection_id):
@@ -153,6 +154,7 @@ def get_inspection(inspection_id):
             {"WWW-Authenticate": "Bearer"}
         )
 
+
     inspection = db.session.get(Inspection, inspection_id)
 
     if inspection is None:
@@ -161,6 +163,11 @@ def get_inspection(inspection_id):
             "message": "Inspection not found"
         }, 404
 
+    if inspection.user_id != g.user_id:
+        return {
+            "code": "FORBIDDEN",
+            "message": "Access denied"
+        }, 403
     return {
         "id": inspection.id,
         "user_id": inspection.user_id,
@@ -193,6 +200,12 @@ def update_inspection(inspection_id):
             "code": "NOT_FOUND",
             "message": "Inspection not found"
         }, 404
+
+    if inspection.user_id != g.user_id:
+        return {
+            "code": "FORBIDDEN",
+            "message": "Access denied"
+        }, 403
 
     data = request.get_json(silent=True)
 
@@ -284,6 +297,12 @@ def delete_inspection(inspection_id):
             "code": "NOT_FOUND",
             "message": "Inspection not found"
         }, 404
+
+    if inspection.user_id != g.user_id:
+        return {
+            "code": "FORBIDDEN",
+            "message": "Access denied"
+        }, 403
 
     try:
         db.session.delete(inspection)
