@@ -137,3 +137,36 @@ def list_inspections():
         }
         for inspection in inspections
     ], 200
+
+@inspections_bp.get("/<int:inspection_id>")
+@jwt_required
+def get_inspection(inspection_id):
+    user = db.session.get(User, g.user_id)
+
+    if user is None:
+        return (
+            {
+                "code": "UNAUTHORIZED",
+                "message": "user account is unavailable"
+            },
+            401,
+            {"WWW-Authenticate": "Bearer"}
+        )
+
+    inspection = db.session.get(Inspection, inspection_id)
+
+    if inspection is None:
+        return {
+            "code": "NOT_FOUND",
+            "message": "Inspection not found"
+        }, 404
+
+    return {
+        "id": inspection.id,
+        "user_id": inspection.user_id,
+        "claim_number": inspection.claim_number,
+        "property_address": inspection.property_address,
+        "inspection_date": inspection.inspection_date.isoformat(),
+        "status": inspection.status,
+        "created_at": inspection.created_at.isoformat()
+    }, 200
