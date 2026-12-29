@@ -2,6 +2,10 @@ import os
 
 
 class BaseConfig:
+    APP_NAME = "AI’IPE"
+    APP_SLUG = "aiipe"
+    APP_TAGLINE = "Intelligence. Precision. Evidence."
+
     SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL")
     JWT_SECRET = os.getenv("JWT_SECRET")
     JWT_ACCESS_TOKEN_MINUTES = 30
